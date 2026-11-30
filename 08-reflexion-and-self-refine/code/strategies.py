@@ -62,6 +62,8 @@ def _bound_dict_lru(src: str) -> str | None:
     evict = f"{indent}while len({name}) > {LIMIT}:\n{indent}    {name}.popitem(last=False)"
     out = src.replace(m.group(0), f"{name} = OrderedDict()", 1)
     out = out.replace(store.group(0), store.group(0) + "\n" + evict, 1)
+    out = re.sub(rf"^(\s+)return {name}\[(\w+)\]$",
+                 rf"\1{name}.move_to_end(\2)\n\1return {name}[\2]", out, flags=re.M)
     return "from collections import OrderedDict\n" + out
 
 
