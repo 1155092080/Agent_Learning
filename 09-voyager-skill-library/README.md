@@ -67,8 +67,8 @@ python -X utf8 .\code\skill_library.py
 
 ```text
 config                 训练尝试/题     留出尝试/题      留出真实解出率    技能数
-no-library               2.17       2.17         100%      0
-library+gate             2.13       1.00         100%      6
+no-library               2.33       2.40         100%      0
+library+gate             2.53       1.00         100%      6
 library-leak-only        1.17       1.00           7%      6
 
 library-leak-only 的 6 条技能里有 6 条是“删存储”，来自：callback-registry, event-listener, ...
@@ -82,7 +82,7 @@ library-leak-only 的 6 条技能里有 6 条是“删存储”，来自：callb
 - **`library-leak-only` 看起来最快，真实解出率只有 7%。** 它的入库条件只看内存不涨，于是把 `drop_storage`（删掉存储语句）当成功经验存了下来，之后每道题都优先复用它。报表上「1 次就修好」，独立评测一跑几乎全是 `REGRESSION`。
 - 这就是 [Misevolution][misevolution] 论文所说的**记忆进化风险**：系统从自己的经验里学，经验的标签错了，系统就会稳定地朝错误方向进化。持久化会放大闸门的任何漏洞。
 
-打开 `code/workspace/skills_library+gate.json` 看看每条技能的触发特征和证据。注意 `bound_list_deque` 出现了两次（来自 `request-history` 和 `callback-registry`），触发特征不同，这正是检索时需要相似度而不是精确匹配的原因。
+打开 `code/workspace/skills_library+gate.json` 看看每条技能的触发特征和证据。注意 `callback-registry` 学到的是 `clear_after_run`（回调执行后出队），而不是 `bound_list_deque`：后者虽然让内存不再增长，但会把已经执行过的回调再跑一遍，独立评测判为 `REGRESSION`，进不了库。
 
 ### 5 分钟动手挑战
 

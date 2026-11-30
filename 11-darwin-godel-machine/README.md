@@ -91,27 +91,29 @@ python -X utf8 .\code\dgm_loop.py
 
 ```text
 config             最佳 U_dev   最佳 U_test      档案库大小
-dgm                   0.790       0.790       19.6
+dgm                   0.804       0.804       19.4
 greedy                0.589       0.589        1.0
-fixed-improver        0.664       0.664       20.0
+fixed-improver        0.623       0.623       19.0
 
 dgm（seed=0）最佳 Agent 的谱系，源码在 workspace/dgm_archive/：
   node  0  U_dev=0.589  ← seed
-  node  2  U_dev=0.589  ← meta +avoid
-  node  5  U_dev=0.507  ← budget 2->3
-  node  6  U_dev=0.704  ← avoid +drop_storage
-  node  7  U_dev=0.922  ← avoid +gc_collect
+  node  1  U_dev=0.589  ← meta +reflect
+  node  5  U_dev=0.467  ← budget 2->3
+  node  6  U_dev=0.807  ← reflect on
+  node  7  U_dev=0.807  ← meta +avoid
+  node 10  U_dev=0.807  ← meta +prefer
+  node 12  U_dev=0.867  ← avoid +drop_storage
 ```
 
 ![踏脚石：最好的 Agent 来自一条“先变差”的谱系](images/02-stepping-stones.png)
 
 ### 读结果
 
-- **`greedy` 一步都没走出去。** 种子 Agent 唯一能提分的方向是先给自己加 `avoid` 改法，但这一步本身不提分，严格爬山会拒绝它。这是 DGM「去掉开放式探索」消融的缩小版。
+- **`greedy` 一步都没走出去。** 种子 Agent 唯一能提分的方向是先给自己加 `reflect`、`avoid` 这类改法，但这一步本身不提分，严格爬山会拒绝它。这是 DGM「去掉开放式探索」消融的缩小版。
 - **`fixed-improver` 只能调预算。** 子代总由种子 Agent 的 `self_edit()` 写出，`meta` 改动写进了子代的 `EDIT_OPS`，却从来不会被用上。这是 DGM「去掉自我改进」消融的缩小版。
-- **`dgm` 的最佳谱系先持平、再变差、最后大涨。** node 2 只改了改进器，node 5 甚至变差了，但它们是 node 7（U=0.922）的祖先。这就是「踏脚石」，也是 HGM 说的「当前得分不等于改进潜力」。
+- **`dgm` 的最佳谱系先持平、再变差、最后大涨。** node 1、7、10 只改了改进器，分数不变；node 5 甚至变差到 0.467，但它们都是 node 12（U=0.867）的祖先。这就是「踏脚石」，也是 HGM 说的「当前得分不等于改进潜力」。
 
-打开 `code/workspace/dgm_archive/node_07.py`，第一行注释写着它的父代和改动，下面是一份完整可运行的 Agent 源码，`AVOID` 里有 `drop_storage` 和 `gc_collect`，`EDIT_OPS` 里多了 `avoid`。
+打开 `code/workspace/dgm_archive/node_12.py`，第一行注释写着它的父代和改动，下面是一份完整可运行的 Agent 源码：`REFLECT = True`，`AVOID` 里有 `drop_storage`，`EDIT_OPS` 里多了 `reflect`、`avoid`、`prefer`。
 
 ### 5 分钟动手挑战
 
