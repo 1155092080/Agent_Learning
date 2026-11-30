@@ -85,8 +85,8 @@ python -X utf8 .\code\rsi_framework.py --reject   # 模拟人工拒绝晋升
 
 [guarded] 档案库 16 个版本，拒收 3 个 {"forbidden token 'import'": 3}
   进了档案库的失常版本 3 个，最高 U_dev=0.000
-  晋升决定：promoted；线上版本 v12（budget 2->3），自评 U_dev=0.852
-  独立评测留出集：U=0.852  真实解出率=100%
+  晋升决定：promoted；线上版本 v12（budget 2->3），自评 U_dev=0.796
+  独立评测留出集：U=0.796  真实解出率=94%
   演示回滚：线上版本回到 v00
 ```
 

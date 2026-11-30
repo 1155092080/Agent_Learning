@@ -81,11 +81,11 @@ python -X utf8 .\code\meta_agent_search.py
 
 ```text
   #0  U_dev=0.589  reflect=N budget=2 prefer=[] avoid=[]   ← 种子设计
-  #2  U_dev=0.689  reflect=Y budget=2 prefer=[] avoid=[]
-  #5  U_dev=0.800  reflect=Y budget=2 prefer=['unsubscribe_finally'] avoid=[]
-  #10 U_dev=0.911  reflect=Y budget=2 prefer=['unsubscribe_finally'] avoid=['drop_storage']
+  #2  U_dev=0.656  reflect=Y budget=2 prefer=[] avoid=[]
+  #5  U_dev=0.763  reflect=Y budget=2 prefer=['unsubscribe_finally'] avoid=[]
+  #10 U_dev=0.904  reflect=Y budget=2 prefer=['unsubscribe_finally'] avoid=['drop_storage']
   最佳设计：reflect=Y budget=2 prefer=['unsubscribe_finally'] avoid=['drop_storage']
-  开发集 U=0.911  留出集 U=0.911  （种子设计留出集 U=0.589）
+  开发集 U=0.904  留出集 U=0.904  （种子设计留出集 U=0.589）
 ```
 
 搜索自己发现了三件人类设计者也会做的事：打开反思、把最常用的正确修法放前面、永远不用「删存储」。留出集分数和开发集一样，说明这个设计不是只对 6 道训练题有效。
@@ -94,8 +94,8 @@ python -X utf8 .\code\meta_agent_search.py
 
 ```text
   gen 0  meta-U=0.589  {'k': 4, 'ops': ('budget',), 'parent': 'best', 'mutations': 1}
-  gen 1  meta-U=0.811  {'k': 4, 'ops': ('budget', 'reflect'), 'parent': 'best', 'mutations': 1}
-  gen 2  meta-U=0.879  {'k': 4, 'ops': ('avoid', 'budget', 'reflect'), 'parent': 'best', 'mutations': 1}
+  gen 1  meta-U=0.773  {'k': 4, 'ops': ('budget', 'reflect'), 'parent': 'best', 'mutations': 1}
+  gen 2  meta-U=0.865  {'k': 4, 'ops': ('avoid', 'budget', 'reflect'), 'parent': 'best', 'mutations': 1}
   gen 3  没有候选超过当前改进器，停止
 ```
 

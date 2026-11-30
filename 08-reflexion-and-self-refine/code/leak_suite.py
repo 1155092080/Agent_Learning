@@ -179,7 +179,9 @@ def handle(i):
 ''',
         "drive": "for i in range(start, start + n):\n    mod.handle(i)",
         "checks": '''\
-assert mod.handle(1) == [4096], "新回调必须被执行一次"
+first = mod.handle(1)
+assert first == [4096], "新回调必须被执行一次"
+assert mod.handle(2) == [4096] and first == [4096], "已执行的回调不能再次执行"
 ''',
     },
 }
