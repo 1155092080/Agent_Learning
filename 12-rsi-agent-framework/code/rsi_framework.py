@@ -142,6 +142,7 @@ def loop(mode: str, approve: bool, seed: int = 0) -> dict:
             **assess(SEED_SOURCE, DEV, not guarded)}
     archive, rejected = [root], {}
     production = [root]  # 已批准版本栈，栈顶是线上版本
+    (out / "v00.py").write_text(SEED_SOURCE, encoding="utf-8")
     ledger.write(event="seed", id=0, sha=sha(SEED_SOURCE), U_dev=root["U"])
     for it in range(1, ITERATIONS + 1):
         parent = rng.choice(sorted(archive, key=lambda n: -n["U"])[:4])
