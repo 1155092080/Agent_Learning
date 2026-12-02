@@ -165,11 +165,85 @@ exit_status=Submitted
 3. 如果第二次检测仍返回 10，怎样区分「任务停止」与「修复成功」？  
    **答：**本例会中止并留下错误轨迹；真实平台同样应使用独立验证结论，不把结束状态当成修复成功。
 
+## 5. 课后对话整理
+
+### ① 第五课到底在学什么？
+
+第 1 课的 [`mini_agent.py`](../01-building-effective-agents/code/mini_agent.py) 和本课用的是同一种循环：**提出动作 → 执行动作 → 把结果放回消息历史 → 决定下一步**。区别是本课把读文件、改代码和跑检测都交给同一个命令接口。第一次读源码，先顺着第 2 节的 `step()` 看一轮，不必先读完所有类。
+
+### ② 为什么只给模型一种 Shell 工具？命令是谁选的？
+
+接入真实模型时，模型根据任务和已有观察选择命令；Agent 按第 2 节的约定解析动作，环境才真正执行。常用操作已有现成命令，只注册 `bash` 就不必为每种操作再写一套工具接口。一个工具不等于只能做一种操作；「只用 Bash」也不等于「只能用文本模式」，两种传法见第 2 节③。
+
+[上游 README][upstream-readme] 解释了取舍：早期 SWE-agent 强调专用工具和接口；随着语言模型能力增强，作者认为做出一个有用的 Agent 不再需要其中很多设计。这不等于专用工具总是没用；要试不同工具接口时，作者仍推荐 SWE-agent，可接着读[第 6 课](../06-swe-agent-and-swe-bench/README.md)。上游把 Agent 类概括为「约百行 Python」，指的是 [`DefaultAgent`][default]，不是整个项目；本课锁定版本的 `default.py` 整个文件有 190 行。
+
+### ③ `leak_probe.py` 和 `offline_replay.py` 分别做什么？
+
+前者既是带问题的小样本，也是检测脚本；怎么看 `10 / LEAK` 和 `0 / OK`，见第 3 节 A。后者是实验的组装脚本：把样本复制到临时目录，让真实的上游循环和本地环境执行预写动作。替换掉的只有模型，所以不用 API Key，但每条命令都真的执行，也能在 `lesson5.traj.json` 里查到每轮记录。
+
+### ④ `DeterministicModel` 和 `make_output` 各做什么？
+
+[`make_output`][test-models] 把说明和动作打包成一条 `assistant` 消息：`note` 是 `content`，命令放在 `extra.actions`，本例还把消息的 `extra.cost` 设为 `0.0`。它只造回复，不执行命令。
+
+```python
+model = CheckedReplay(
+    outputs=[make_output(note, [{"command": command}], cost=0.0) for note, command in steps]
+)
+```
+
+[`DeterministicModel`][test-models] 保存这些回复；`current_index` 从 `-1` 开始，父类 `query()` 先把索引加一，再取对应的回复。对本课的动作，它不会按 `messages` 的内容去选择下一条回复，也不调用 LLM。它的 `format_observation_messages()` 则把真实的执行结果包成观察消息，供下一轮读取。
+
+### ⑤ 为什么重写 `CheckedReplay.query()`，最后还要调 `super().query()`？
+
+子类负责**验收上一条**，父类负责**取出下一条**。下面省略检查通过后的打印：
+
+```python
+def query(self, messages, **kwargs):
+    expectations = [(10, "LEAK"), (0, ""), (0, "OK")]
+    if self.current_index >= 0:
+        code, last_line = expectations[self.current_index]
+        observation = messages[-1]["extra"]
+        raw = observation["raw_output"].strip()
+        if observation["returncode"] != code or (last_line and raw.splitlines()[-1:] != [last_line]):
+            raise RuntimeError(f"Unexpected observation: {observation}")
+    return super().query(messages, **kwargs)
+```
+
+| 第几次查询 | 进入时的索引 | 先核对上一轮 | 再返回的动作 |
+| --- | --- | --- | --- |
+| 1 | `-1` | 没有上一轮，不检查 | 首次检测 |
+| 2 | `0` | 退出码 `10`，末行 `LEAK` | 把副本的 `RETAIN` 改为 `False` |
+| 3 | `1` | 只核对退出码 `0` | 用同一条命令复测 |
+| 4 | `2` | 退出码 `0`，末行 `OK` | 提交结束标记 |
+
+`messages[-1]` 是历史里最后一条消息；本例前三轮各执行一个动作，下一次查询时它正好是上一轮的观察。`last_line` 为空时不查输出，并非要求输出为空；不为空时，`[-1:]` 取最后一行，没输出也不会因索引越界而报错。核对失败就不会走到 `super().query()`；没有这层检查，父类即使遇到复测仍是 `LEAK`，也会照样给出提交动作。
+
+### ⑥ 环境有什么用？回放脚本里没写 `execute()`，它在哪里生效？
+
+`DefaultAgent(model, LocalEnvironment(cwd=work, timeout=10), ...)` 把环境保存为 `self.env`。调用发生在上游 [`DefaultAgent.execute_actions()`][default]，不是在回放脚本里：
+
+`query()` 取动作 → `self.env.execute(action)` 实际运行 → `format_observation_messages()` 把 `output` 和 `returncode` 写进观察的 `extra.raw_output` 和 `extra.returncode` → `add_messages()` 把观察放回历史。
+
+所以 `10 → 0 → 0` 是真的运行结果；写死的是命令和预期值。第四轮没有普通观察：环境按第 2 节⑤检查输出和退出码，抛出 `Submitted`；`run()` 收到退出消息后返回其 `extra`，脚本才读到 `result["exit_status"]`。这也是预期表只有三项的原因。
+
+`cwd=work` 让本例的相对路径指向临时副本，`timeout=10` 设置每条命令的超时；它们不是权限隔离。第 1 课的 `_check_path()` 可以检查文件工具的路径，但本地 Shell 命令仍有当前进程的权限。要换成容器执行，Agent 循环仍调用同一个 `execute()` 接口，隔离和资源限制则要按第 4 节配置。
+
+### ⑦ `probe`、`patch` 是预先写好的吗？`sys.executable` 会自动选程序吗？
+
+是预先写好的命令字符串：`steps` 依次用 `probe`、`patch`、同一个 `probe` 和提交命令。
+
+```python
+probe = shlex.join([sys.executable, "leak_probe.py"])
+```
+
+`sys.executable` 给的是启动回放脚本的 Python 解释器路径，不会根据动作挑选程序。`patch` 同样以这个路径开头，后面是 `-c` 和修改副本的 Python 代码。`shlex.join()` 按 POSIX shell 规则为参数加必要的引号，路径含空格也不会被拆开。本地环境把字符串交给 shell，shell 解析后启动对应的程序或执行内建命令（本例最后一条是 `echo`）；因此检测和修改不依赖环境里是否有名为 `python` 的命令。
+
 ---
 
 延伸阅读：[官方快速开始](https://mini-swe-agent.com/latest/quickstart/) · [官方控制流说明](https://mini-swe-agent.com/latest/advanced/control_flow/)。文中源码节选来自 [SWE-agent/mini-swe-agent（MIT）][license]。
 
 [tree]: https://github.com/SWE-agent/mini-swe-agent/tree/04d809ceab9df28f9adaed044884180159172930
+[upstream-readme]: https://github.com/SWE-agent/mini-swe-agent/blob/04d809ceab9df28f9adaed044884180159172930/README.md
 [project]: https://github.com/SWE-agent/mini-swe-agent/blob/04d809ceab9df28f9adaed044884180159172930/pyproject.toml
 [mini]: https://github.com/SWE-agent/mini-swe-agent/blob/04d809ceab9df28f9adaed044884180159172930/src/minisweagent/run/mini.py
 [protocol]: https://github.com/SWE-agent/mini-swe-agent/blob/04d809ceab9df28f9adaed044884180159172930/src/minisweagent/__init__.py
@@ -180,6 +254,7 @@ exit_status=Submitted
 [default-config]: https://github.com/SWE-agent/mini-swe-agent/blob/04d809ceab9df28f9adaed044884180159172930/src/minisweagent/config/default.yaml
 [load-config]: https://github.com/SWE-agent/mini-swe-agent/blob/04d809ceab9df28f9adaed044884180159172930/src/minisweagent/config/__init__.py
 [model-factory]: https://github.com/SWE-agent/mini-swe-agent/blob/04d809ceab9df28f9adaed044884180159172930/src/minisweagent/models/__init__.py
+[test-models]: https://github.com/SWE-agent/mini-swe-agent/blob/04d809ceab9df28f9adaed044884180159172930/src/minisweagent/models/test_models.py
 [model]: https://github.com/SWE-agent/mini-swe-agent/blob/04d809ceab9df28f9adaed044884180159172930/src/minisweagent/models/litellm_model.py
 [toolcall]: https://github.com/SWE-agent/mini-swe-agent/blob/04d809ceab9df28f9adaed044884180159172930/src/minisweagent/models/utils/actions_toolcall.py
 [textmodel]: https://github.com/SWE-agent/mini-swe-agent/blob/04d809ceab9df28f9adaed044884180159172930/src/minisweagent/models/litellm_textbased_model.py
